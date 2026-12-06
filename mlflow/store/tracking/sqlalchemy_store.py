@@ -388,6 +388,10 @@ def _get_search_traces_timeout_seconds() -> float | None:
     return timeout_seconds
 
 
+def _stringify_tag_value(value):
+    return value if value is None or isinstance(value, str) else str(value)
+
+
 class SqlAlchemyStore(
     SqlAlchemySkillRegistryMixin,
     SqlAlchemyMCPServerRegistryMixin,
@@ -4129,7 +4133,11 @@ class SqlAlchemyStore(
             # Use the provided trace_id
             trace_id = trace_info.trace_id
 
-            request_metadata = dict(trace_info.trace_metadata.items())
+            # Stringify non-string values the same way TraceInfo.to_proto() does for the REST
+            # store; raw lists/dicts can not be bound to the VARCHAR columns.
+            request_metadata = {
+                k: _stringify_tag_value(v) for k, v in trace_info.trace_metadata.items()
+            }
             analytics_columns = analytics_columns_from_metadata(request_metadata)
 
             # Create SqlTraceInfo with V3 fields directly
@@ -4147,7 +4155,7 @@ class SqlAlchemyStore(
             )
 
             tags = [
-                SqlTraceTag(request_id=trace_id, key=k, value=v)
+                SqlTraceTag(request_id=trace_id, key=k, value=_stringify_tag_value(v))
                 for k, v in trace_info.tags.items()
                 if k != TraceTagKey.TRACE_NAME
             ] + [self._get_trace_artifact_location_tag(experiment, trace_id)]

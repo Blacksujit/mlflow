@@ -1882,6 +1882,27 @@ def test_update_current_trace_with_metadata():
         assert traces[0].info.trace_metadata[k] == v
 
 
+def test_update_current_trace_stringifies_non_string_tags_and_metadata():
+    @mlflow.trace
+    def predict(question):
+        mlflow.update_current_trace(
+            tags={"is_eval": True, "doc_ids": ["d1", "d2"]},
+            metadata={"retrieval": {"k": 3}},
+        )
+        return "answer"
+
+    predict("q")
+
+    trace_id = mlflow.get_last_active_trace_id()
+    mlflow.flush_trace_async_logging()
+    traces = get_traces()
+    assert [t.info.trace_id for t in traces] == [trace_id]
+    trace = traces[0]
+    assert trace.info.tags["is_eval"] == "True"
+    assert trace.info.tags["doc_ids"] == "['d1', 'd2']"
+    assert trace.info.trace_metadata["retrieval"] == "{'k': 3}"
+
+
 def test_update_current_trace_with_string_session_id():
     with mlflow.start_span("test_span"):
         mlflow.update_current_trace(session_id="session-123")
